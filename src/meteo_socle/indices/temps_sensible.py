@@ -105,11 +105,15 @@ Références
 
 from __future__ import annotations
 
+import logging
+import warnings
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+_log = logging.getLogger(__name__)
 
 # --- Seuils MET Norway (portés depuis Factory.cpp) ---------------------------
 
@@ -479,15 +483,32 @@ _MODELE_NEBULOSITE_RF = Path(__file__).parent / "data" / "nebulosite_rf.joblib"
 def _charger_modele_nebulosite_rf():
     """Charge le Random Forest de nébulosité (mis en cache, une seule fois par process).
 
-    ``None`` si l'artefact est absent — l'appelant retombe alors sur le
-    seuillage (jamais d'exception : le modèle est un raffinement, pas un
-    prérequis).
+    ``None`` si l'artefact est absent ou illisible — l'appelant retombe alors
+    sur le seuillage (jamais d'exception : le modèle est un raffinement, pas
+    un prérequis).
+
+    Un modèle picklé sous une autre version de scikit-learn est refusé
+    (``InconsistentVersionWarning`` traité en erreur) : soit l'unpickle
+    casse franchement, soit il « passe » avec un risque de prédictions
+    fausses — dans les deux cas on préfère le seuillage. La version
+    d'entraînement est épinglée dans ``environment-dev.yml`` (issue #64).
     """
     if not _MODELE_NEBULOSITE_RF.exists():
         return None
-    import joblib
+    try:
+        import joblib
+        from sklearn.exceptions import InconsistentVersionWarning
 
-    return joblib.load(_MODELE_NEBULOSITE_RF)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", InconsistentVersionWarning)
+            return joblib.load(_MODELE_NEBULOSITE_RF)
+    except Exception as exc:  # noqa: BLE001 — repli voulu, cf. docstring
+        _log.warning(
+            "RF nébulosité inutilisable (%s: %s) → repli seuillage pour les pictos.",
+            type(exc).__name__,
+            exc,
+        )
+        return None
 
 
 def nebulosite_rf(

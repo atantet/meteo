@@ -13,7 +13,10 @@ dependencies:
   # Géosciences
   - pvlib
   # ML utils (BallTree pour sélection multi-stations, cf. geo.py)
-  - scikit-learn
+  # Épinglé = version d'entraînement du RF nébulosité (nebulosite_rf.joblib) :
+  # un pickle sklearn n'est pas portable entre versions (issue #64). Changer
+  # cette version ⇒ ré-entraîner via calibration/train_nebulosite_rf.py.
+  - scikit-learn=1.8.0
   # HTTP
   - requests
   # Config / secrets (App 1 Veille)
