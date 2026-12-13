@@ -10,7 +10,7 @@ Forest à 7 features (cc, cc_low, cc_mid, precip, temp, visibilité, humidité)
 réduit cette erreur à 0,392 (-24 %) sur le même test. Décision actée avec
 Alexis : la performance mesurée guide le choix du moteur ; le principe
 « pas de boîte noire » du projet porte sur la **transparence de la
-méthodologie** (ce script, la donnée, la validation sont публics et
+méthodologie** (ce script, la donnée, la validation sont publics et
 reproductibles), pas sur l'interdiction d'un type de modèle.
 
 Usage
