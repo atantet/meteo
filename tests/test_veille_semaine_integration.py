@@ -3,9 +3,9 @@
 Exerce le pipeline complet de la Partie 2 (fusion de l'ancienne App 2) avec une
 source Single Runs synthétique injectée — zéro réseau :
 
-1. ``executer_semaine`` : fetch (stub) → agrégation tendance + guides → HTML.
+1. ``executer_semaine`` : fetch (stub) → agrégation tendance → HTML (guides retirés 2026-12-13).
 2. ``executer_veille`` matin : fusion 48 h (MF mocké) + semaine, vérifie l'ordre
-   des sections dans le HTML final (guides/tendance → cartes → seuils en bas).
+   des sections dans le HTML final (tendance → cartes → sources en bas).
 
 Aurait attrapé un oubli de conversion d'unités (fixtures en unités socle : K,
 m/s, fraction HR) ou un décrochage de l'assemblage des deux parties.
@@ -211,14 +211,16 @@ def test_executer_semaine_produit_les_blocs_attendus() -> None:
     html = res["guides_tendance_html"]
     assert "La semaine" in html
     assert "Tendance jusqu'à" in html
-    assert "Guides de décision de la semaine" in html
+    # Guides de décision retirés du mail (2026-12-13) : ni HTML, ni texte, ni seuils.
+    assert "Guides de décision" not in html
+    assert "Seuils des guides" not in res["sources_html"]
     # Bi-modèle empilé : la légende ARPEGE/ECMWF est rappelée une fois.
     assert "ARPEGE" in html and "ECMWF" in html
     # Cartes désactivées (offline) → pas de série, mais clé présente.
     assert res["cartes_geo"] is None
     assert res["cartes_geo_ecmwf"] is None
     assert "Sources" in res["sources_html"]
-    assert "GUIDES DE DÉCISION" in res["texte"]
+    assert "GUIDES DE DÉCISION" not in res["texte"]
 
 
 def test_executer_semaine_proba_mf_autonome() -> None:
@@ -318,7 +320,7 @@ def test_executer_semaine_tendance_demarre_aujourdhui() -> None:
 
 
 def test_executer_semaine_fallback_arpege_vers_ecmwf() -> None:
-    """ARPEGE muet → guides + tendance basés sur ECMWF, anomalie + note inline."""
+    """ARPEGE muet → tendance basée sur ECMWF, anomalie + note inline."""
     from apps.veille.semaine import executer_semaine
 
     now = pd.Timestamp("2026-06-15 06:00", tz="UTC")
@@ -328,9 +330,8 @@ def test_executer_semaine_fallback_arpege_vers_ecmwf() -> None:
     assert any("ARPEGE indisponible" in a.resume for a in anomalies)
     assert any("repli sur ECMWF" in a.resume for a in anomalies)
     html = res["guides_tendance_html"]
-    # Note inline (renvoi au rapport de bug) + guides/tendance toujours produits.
+    # Note inline (renvoi au rapport de bug) + tendance toujours produite.
     assert "rapport de bug" in html.lower()
-    assert "Guides de décision de la semaine" in html
     assert "Tendance jusqu'à" in html
 
 
@@ -351,7 +352,7 @@ def test_executer_semaine_arpege_mf_direct() -> None:
     assert res is not None
     html = res["guides_tendance_html"]
     assert "La semaine" in html
-    assert "Guides de décision de la semaine" in html
+    assert "Tendance jusqu'à" in html
     assert not any("ARPEGE indisponible" in a.resume for a in res["anomalies"])
     # Provenance correcte dans le pied (pas de fausse étiquette « Open-Meteo »).
     assert "MF Données Publiques" in res["sources_html"]
@@ -379,7 +380,7 @@ def test_executer_semaine_arpege_mf_connexion_refusee_cascade() -> None:
     )
     assert res is not None, "La semaine ne doit pas être perdue sur une erreur réseau ARPEGE."
     assert "La semaine" in res["guides_tendance_html"]
-    assert "Guides de décision de la semaine" in res["guides_tendance_html"]
+    assert "Tendance jusqu'à" in res["guides_tendance_html"]
     # L'indisponibilité ARPEGE est signalée (rapport de bug), mais la semaine tient.
     assert any("ARPEGE indisponible" in a.resume for a in res["anomalies"])
 
@@ -496,11 +497,11 @@ def test_executer_veille_matin_fusionne_48h_et_semaine(tmp_path: Path) -> None:
     # Les deux parties sont présentes.
     assert "modèle AROME" in html  # Partie 1 (48 h portail, picto dérivé)
     assert "La semaine" in html  # Partie 2
-    # Ordre : 48 h → La semaine → Situation synoptique → Seuils (tout en bas).
+    # Ordre : 48 h → La semaine → Situation synoptique → Sources semaine (bas).
     i_mf = html.find("modèle AROME")
     i_sem = html.find("La semaine")
-    # Ancre du bloc seuils (juste après les sources, bas de mail).
-    i_seuils = html.find("Seuils des guides de la semaine")
+    # Ancre du pied sources semaine (bas de mail).
+    i_seuils = html.find("Sources — semaine")
     assert i_mf < i_sem < i_seuils, (
         f"Ordre des sections inattendu : mf={i_mf} sem={i_sem} seuils={i_seuils}"
     )
@@ -702,3 +703,24 @@ def test_executer_veille_mf_indispo_omet_48h_envoie_semaine(tmp_path: Path) -> N
     assert "partie 48 h omise" in html
     # L'intro semaine ne renvoie plus à une « partie 48 h ci-dessus » absente.
     assert "la partie 48 h ci-dessus" not in html
+
+
+def test_lien_atelier_conserve_sous_la_tendance() -> None:
+    """Guides retirés (2026-12-13) : le lien atelier, autrefois sous le guide déficit
+    hydrique, doit rester dans la section semaine, après la tendance."""
+    from apps.veille.semaine import executer_semaine
+
+    now = pd.Timestamp("2026-06-15 06:00", tz="UTC")
+    res = executer_semaine(
+        _config_op(),
+        now,
+        source=_StubSingleRuns(),
+        fetch_cartes=False,
+        atelier_url="https://atelier.example/irrigation",
+    )
+    assert res is not None
+    html = res["guides_tendance_html"]
+    i_tend = html.find("Tendance jusqu'à")
+    i_lien = html.find("https://atelier.example/irrigation")
+    assert 0 <= i_tend < i_lien, f"Lien atelier absent ou mal placé : tend={i_tend} lien={i_lien}"
+    assert "Explorer le bilan hydrique" in html

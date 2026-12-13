@@ -10,9 +10,9 @@ de l'ancien dashboard Streamlit (App 2 Opérationnelle), désormais dissous :
   48 h — pas de table large à scroll horizontal qui passe mal en e-mail). ARPEGE
   s'arrête à J+4 ; au-delà, une seule ligne ECMWF (jusqu'à J+10), sans ligne
   ARPEGE vide.
-- **Guides de décision de la semaine** : invitations à vérifier le terrain
-  (``apps.operationnelle.decisions``). Seuils = config exploitation ; plus de
-  sliders (le mail est statique).
+- **Guides de décision** : retirés du mail le 2026-12-13 (demande d'Alexis).
+  Le lien vers l'atelier irrigation, autrefois placé sous le guide déficit
+  hydrique, est conservé sous la tendance.
 - **Cartes ARPEGE-Europe** J+3/J+4 : récupérées ici mais **rendues avec le bloc
   synoptique 48 h** (Met Office + AROME + ARPEGE en une seule série), cf.
   ``apps.veille.email``.
@@ -38,7 +38,6 @@ from __future__ import annotations
 import base64
 import io
 import logging
-import re
 from typing import Any
 
 import numpy as np
@@ -49,17 +48,6 @@ from matplotlib.figure import Figure  # API sans pyplot/backend GUI (sûr en hea
 from apps.operationnelle.cartes_geo import CartesGeoSerie
 from apps.operationnelle.cartes_geo import recuperer_cartes as recuperer_cartes_geo
 from apps.operationnelle.cartes_geo import recuperer_cartes_ecmwf as recuperer_cartes_geo_ecmwf
-from apps.operationnelle.decisions import (
-    THEMES_LIBELLES,
-    GuideDecision,
-    evaluer_decisions,
-    grouper_par_theme,
-    load_exploitation,
-)
-from apps.operationnelle.indicateurs import (
-    calculer_indicateurs_quotidiens,
-    jours_complets_seulement,
-)
 from apps.operationnelle.series_temp import etp_horaire_socle
 from apps.operationnelle.tendances import (
     FENETRE_JOUR,
@@ -527,85 +515,6 @@ def bloc_tendance(
 
 
 # --------------------------------------------------------------------------
-# Guides de décision (rendu HTML statique, seuils config).
-# --------------------------------------------------------------------------
-
-_COULEUR_NIVEAU = {"critique": "#D55E00", "anticiper": "#E69F00", "info": "#7f8c8d"}
-
-# Picto du guide « déficit hydrique » (regle_deficit_hydrique) — sous lui on
-# place le lien vers l'atelier irrigation.
-_PICTO_DEFICIT = "💧"
-
-# Capture la proposition d'action en fin de titre (dernière parenthèse).
-_ACTION_RE = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
-
-
-def _rendre_guide(guide: GuideDecision) -> str:
-    """Un guide : titre coloré + (si actif) l'action proposée sur une ligne « → »."""
-    if guide.active:
-        couleur = _COULEUR_NIVEAU.get(guide.niveau, "#7f8c8d")
-        opacite = "1.0"
-        poids = "700"
-    else:
-        couleur = "#9aa3a8"
-        opacite = "0.7"
-        poids = "400"
-    # Pour un guide actif, la parenthèse finale est une proposition d'action →
-    # on la sort sur une ligne « → … » dans le même bandeau (pour les inactifs,
-    # la parenthèse est une note de seuil → on la laisse dans le titre).
-    titre = guide.titre
-    action = ""
-    if guide.active:
-        m = _ACTION_RE.match(titre)
-        if m:
-            titre, action = m.group(1), m.group(2)
-    action_html = (
-        f'<div style="font-size:13px;font-weight:600;color:{couleur};'
-        f'margin:3px 0 0 24px;">→ {action}</div>'
-        if action
-        else ""
-    )
-    return (
-        f'<div style="margin:6px 0;padding:8px 12px;border-left:4px solid {couleur};'
-        f'background:#fbfbfb;border-radius:0 4px 4px 0;opacity:{opacite};">'
-        f'<span style="font-size:18px;line-height:1;">{guide.picto}</span>'
-        f'<span style="font-size:14px;font-weight:{poids};color:{couleur};margin-left:6px;">'
-        f"{titre}</span>" + action_html + "</div>"
-    )
-
-
-def bloc_guides(guides: list[GuideDecision], atelier_url: str = "") -> str:
-    """Guides groupés par thème ; lien atelier juste sous le guide déficit hydrique."""
-    titre = (
-        '<h3 style="margin:16px 0 6px 0;font-size:15px;color:#34495e;">'
-        "Guides de décision de la semaine</h3>"
-        '<p style="margin:0 0 6px 0;font-size:11px;color:#888;line-height:1.4;">'
-        "Invitations à vérifier sur le terrain, motivées par la prévision 4 j (ARPEGE). "
-        "Seuils par défaut de l'exploitation.</p>"
-    )
-    if not guides:
-        return (
-            titre + '<div style="padding:8px 12px;background:#f4f4f4;border-radius:4px;'
-            'font-size:12px;color:#555;">Aucun guide applicable cette semaine '
-            "(hors saison ou données insuffisantes).</div>"
-        )
-    lien = _bloc_lien_atelier(atelier_url)
-    sections: list[str] = []
-    for theme, guides_theme in grouper_par_theme(guides):
-        rendus: list[str] = []
-        for g in guides_theme:
-            rendus.append(_rendre_guide(g))
-            if g.picto == _PICTO_DEFICIT:  # lien atelier juste sous le déficit hydrique
-                rendus.append(lien)
-        sections.append(
-            '<h4 style="margin:12px 0 4px 0;font-size:13px;color:#34495e;'
-            'border-bottom:1px solid #eee;padding-bottom:3px;">'
-            f"{THEMES_LIBELLES[theme]}</h4>" + "".join(rendus)
-        )
-    return titre + "".join(sections)
-
-
-# --------------------------------------------------------------------------
 # Cartes géo ARPEGE-Europe (J+1 → J+4).
 # --------------------------------------------------------------------------
 
@@ -630,7 +539,7 @@ def bloc_sources_semaine(
 
     lignes = [
         f"<strong>ARPEGE</strong> Météo-France ~10 km — court terme "
-        f"(0-{horizon_court} j), guides + tendance · run {_run(run_arpege)} · {acces_arpege}.",
+        f"(0-{horizon_court} j), tendance · run {_run(run_arpege)} · {acces_arpege}.",
         f"<strong>ECMWF IFS</strong> ~9 km — tendance longue (0-{horizon_long} j) "
         f"· run {_run(run_ecmwf)} · {acces_ecmwf}.",
         "<strong>Proba pluie</strong> : prévision officielle Météo-France calibrée "
@@ -644,52 +553,6 @@ def bloc_sources_semaine(
         'font-size:11px;color:#888;line-height:1.5;">'
         '<div style="font-weight:600;color:#555;margin-bottom:4px;">'
         "Sources — semaine</div>" + items + "</div>"
-    )
-
-
-def bloc_seuils_guides(exploitation: dict[str, Any], horizon_court: int) -> str:
-    """Pied « Seuils des guides » — transparence (principe #5) sur les seuils qui
-    déclenchent chaque guide de la semaine, **lus dans la config exploitation**
-    (pas en dur → toujours à jour). Les phénomènes dangereux (canicule, pluie,
-    vent, orages) sont délégués à la Vigilance d'État (une seule méthode/phénomène).
-    """
-    gel = exploitation.get("seuils_gel", {})
-    tun = exploitation.get("seuils_tunnel", {})
-    hyd = exploitation.get("seuils_hydrique", {})
-    thr = exploitation.get("seuils_thermique", {})
-    mal = exploitation.get("seuils_maladie", {})
-    sol = exploitation.get("seuils_travail_sol", {})
-
-    def f(d: dict[str, Any], cle: str, defaut: float) -> float:
-        return float(d.get(cle, defaut))
-
-    lignes = [
-        f"<strong>Froid</strong> : purge + voiles si T° min ≤ "
-        f"{f(gel, 'purge_voiles_t_seuil_celsius', 4):.0f} °C (une nuit suffit) ; récolte de "
-        f"protection des racines si T° min ≤ "
-        f"{f(gel, 'recolte_racines_t_seuil_celsius', 0):.0f} °C.",
-        f"<strong>Tunnels</strong> : fermer la nuit si T° min ≤ "
-        f"{f(tun, 'fermeture_nuit_t_min_celsius', 3):.0f} °C.",
-        f"<strong>Irrigation</strong> : déficit si bilan pluie − ETP ≤ "
-        f"{f(hyd, 'deficit_mm', -10):.0f} mm sur {horizon_court} j ; fortes chaleurs si le "
-        f"pic journalier atteint {f(thr, 'stress_t_max_celsius', 28):.0f} °C sur ≥ "
-        f"{int(f(thr, 'stress_jours_min', 1))} j.",
-        f"<strong>Maladie</strong> : nuits douces si T° min ≥ "
-        f"{f(mal, 'nuit_douce_t_min_celsius', 15):.0f} °C (une nuit suffit).",
-        f"<strong>Travail du sol</strong> : fenêtre sèche (≤ "
-        f"{f(sol, 'fenetre_seche_pluie_max_mm_par_jour', 1):.1f} mm/j, "
-        f"{int(f(sol, 'fenetre_seche_duree_min_jours', 3))} j) ou pluvieuse (≥ "
-        f"{f(sol, 'fenetre_pluvieuse_pluie_min_mm_par_jour', 5):.1f} mm/j, "
-        f"{int(f(sol, 'fenetre_pluvieuse_duree_min_jours', 2))} j) selon la saison.",
-        "<strong>Canicule, pluie, vent, orages</strong> : relèvent de la Vigilance "
-        "d'État (Météo-France) affichée plus haut.",
-    ]
-    items = "".join(f'<div style="margin:2px 0;">{ligne}</div>' for ligne in lignes)
-    return (
-        '<div style="margin-top:12px;padding-top:12px;border-top:1px solid #eee;'
-        'font-size:11px;color:#888;line-height:1.5;">'
-        '<div style="font-weight:600;color:#555;margin-bottom:4px;">'
-        f"Seuils des guides de la semaine ({horizon_court} j)</div>" + items + "</div>"
     )
 
 
@@ -712,7 +575,6 @@ def _bloc_lien_atelier(atelier_url: str) -> str:
 def composer_guides_tendance(
     agg_arpege: dict[tuple[pd.Timestamp, str], CelluleFenetre],
     agg_ecmwf: dict[tuple[pd.Timestamp, str], CelluleFenetre],
-    guides: list[GuideDecision],
     horizon_long: int,
     jour_min: pd.Timestamp | None = None,
     atelier_url: str = "",
@@ -720,8 +582,9 @@ def composer_guides_tendance(
     rappel: bool = False,
     avec_48h: bool = True,
 ) -> str:
-    """Bloc « La semaine » : guides (avec lien atelier sous le déficit hydrique) +
-    tendance. ``note_anomalie`` (HTML) est inséré après l'intro, avant les guides
+    """Bloc « La semaine » : tendance + lien atelier irrigation. Les guides de
+    décision ont été retirés du mail (2026-12-13, demande d'Alexis).
+    ``note_anomalie`` (HTML) est inséré après l'intro, avant la tendance
     (ex. repli ARPEGE→ECMWF). ``rappel`` (mail d'après-midi) ajoute « pour rappel »
     à l'intro (semaine identique au matin). ``avec_48h`` (défaut ``True``) rappelle
     que la 48 h ci-dessus est en heure locale ; ``False`` (48 h omise, MF
@@ -743,24 +606,9 @@ def composer_guides_tendance(
         + rappel_txt
         + "</p>"
         + note_anomalie
-        + bloc_guides(guides, atelier_url=atelier_url)
         + bloc_tendance(agg_arpege, agg_ecmwf, horizon_long, jour_min=jour_min)
+        + _bloc_lien_atelier(atelier_url)
     )
-
-
-def composer_section_semaine_texte(guides: list[GuideDecision]) -> str:
-    """Équivalent texte (fallback) — les guides en mots, l'essentiel actionnable."""
-    lignes = ["", "=" * 70, "LA SEMAINE — guides 4 j, tendance jusqu'à 10 j (horaires UTC)", ""]
-    lignes.append("GUIDES DE DÉCISION :")
-    if not guides:
-        lignes.append("  Aucun guide applicable cette semaine.")
-    else:
-        for theme, guides_theme in grouper_par_theme(guides):
-            lignes.append(f"  [{THEMES_LIBELLES[theme]}]")
-            for g in guides_theme:
-                marque = "→" if g.active else " "
-                lignes.append(f"   {marque} {g.titre}")
-    return "\n".join(lignes)
 
 
 def _bandeau_semaine_indisponible() -> str:
@@ -784,7 +632,6 @@ def executer_semaine(
     config_op: dict[str, Any],
     now_utc: pd.Timestamp,
     source: OpenMeteoSingleRuns | None = None,
-    exploitation: dict[str, Any] | None = None,
     cartes_geo: CartesGeoSerie | None = None,
     cartes_geo_ecmwf: CartesGeoSerie | None = None,
     fetch_cartes: bool = True,
@@ -800,14 +647,15 @@ def executer_semaine(
 
     Renvoie un dict :
 
-    - ``guides_tendance_html`` : bloc « La semaine » (guides + tendance) ;
+    - ``guides_tendance_html`` : bloc « La semaine » (tendance + lien atelier ;
+      nom de clé historique, les guides ont été retirés) ;
     - ``cartes_geo`` : ``CartesGeoSerie`` ARPEGE J+3/J+4 (regroupée avec le bloc
       synoptique 48 h par ``email.py``), ou ``None`` ;
     - ``cartes_geo_ecmwf`` : ``CartesGeoSerie`` ECMWF sur les mêmes CIBLES UTC
       que ``cartes_geo`` (ARPEGE), pour comparaison visuelle côte à côte —
       ``None`` si ARPEGE lui-même absent (rien à synchroniser) ;
     - ``sources_html`` : pied « Sources — semaine » (placé en bas du mail) ;
-    - ``texte`` : équivalent texte (fallback) ;
+    - ``texte`` : équivalent texte (vide sauf section indisponible) ;
     - ``vide`` : ``True`` si la section n'a AUCUN contenu exploitable (les deux
       modèles muets, ou erreur de composition) → réduite à un bandeau. L'appelant
       s'en sert quand la 48 h est elle aussi absente (MF injoignable) pour ne pas
@@ -830,8 +678,6 @@ def executer_semaine(
         Référence temporelle (tz-aware UTC).
     source :
         Client Single Runs injectable (tests). Défaut : ``OpenMeteoSingleRuns()``.
-    exploitation :
-        Config exploitation (guides). Défaut : ``load_exploitation()``.
     cartes_geo :
         Série de cartes ARPEGE injectable (tests). Si ``None`` et
         ``fetch_cartes``, récupérée en ligne ; sinon omise.
@@ -854,8 +700,6 @@ def executer_semaine(
     try:
         if source is None:
             source = OpenMeteoSingleRuns()
-        if exploitation is None:
-            exploitation = load_exploitation()
 
         site = config_op["site"]
         sm = config_op["source_meteo"]
@@ -985,7 +829,7 @@ def executer_semaine(
                 "cartes_geo": None,
                 "cartes_geo_ecmwf": None,
                 "sources_html": "",
-                "texte": "GUIDES DE DÉCISION : section indisponible (runs modèles non publiés).",
+                "texte": "LA SEMAINE : section indisponible (runs modèles non publiés).",
                 "anomalies": anomalies,
                 "vide": True,
             }
@@ -1026,18 +870,6 @@ def executer_semaine(
                 df_ecmwf, "UTC", horizon_long, etp_horaire_socle(df_ecmwf, site), proba_ecmwf
             )
 
-        # Guides : indicateurs quotidiens depuis J+0 00Z, sur horizon_court jours
-        # (cohérent atelier streamlit). ARPEGE par défaut ; repli ECMWF si ARPEGE
-        # muet — mêmes variables (T, pluie, rayonnement) → mêmes indicateurs.
-        df_guides = df_arpege if arpege_ok else df_ecmwf
-        quotidien = calculer_indicateurs_quotidiens(
-            df_guides, config_op, now_utc=now_utc.normalize()
-        )
-        quotidien = jours_complets_seulement(quotidien, df_guides).head(horizon_court)
-        tz_site = site.get("tz", "Europe/Paris")
-        today_local = now_utc.tz_convert(tz_site).normalize().tz_localize(None)
-        guides = evaluer_decisions(quotidien, exploitation, today_local)
-
         # Cartes ARPEGE-Europe : seulement si ARPEGE dispo (sinon hors sujet).
         if cartes_geo is None and fetch_cartes and arpege_ok:
             try:
@@ -1070,7 +902,6 @@ def executer_semaine(
             "guides_tendance_html": composer_guides_tendance(
                 agg_arpege,
                 agg_ecmwf,
-                guides,
                 horizon_long,
                 jour_min=now_utc.normalize(),
                 atelier_url=atelier_url,
@@ -1095,10 +926,10 @@ def executer_semaine(
                     if sm.get("ecmwf_opendata_direct", False)
                     else "Open-Meteo Single Runs"
                 ),
-            )
-            # Pied « Seuils des guides » juste après les sources (transparence).
-            + bloc_seuils_guides(exploitation, horizon_court),
-            "texte": composer_section_semaine_texte(guides),
+            ),
+            # Pas d'équivalent texte : la semaine n'est plus qu'un tableau de
+            # tendance (guides retirés 2026-12-13), sans version texte.
+            "texte": "",
             "anomalies": anomalies,
             "vide": False,
         }
@@ -1109,7 +940,7 @@ def executer_semaine(
             "cartes_geo": None,
             "cartes_geo_ecmwf": None,
             "sources_html": "",
-            "texte": "GUIDES DE DÉCISION : section indisponible (erreur de composition).",
+            "texte": "LA SEMAINE : section indisponible (erreur de composition).",
             "anomalies": [
                 Anomalie(
                     "La semaine",
