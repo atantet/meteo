@@ -55,6 +55,32 @@ la curation MF (WWMF, absent du portail-api), pas forcément d'un seuil.
 
 ## Journal des comparaisons
 
+### 2026-12-13 — Réentraînement du RF évalué : pas de gain, modèle du 30/09 conservé
+
+Question posée par Alexis : le RF n'avait pas été réentraîné depuis le 30/09
+(geste manuel, aucun rappel). 187 tranches ciel nouvelles (oct. 110, nov. 61,
+déc. 16), dont toute l'arrière-saison absente de l'entraînement. Mesure par
+`calibration/valider_rf_nebulosite.py` (fenêtre croissante : train < mois M,
+test = M), tout hors échantillon pour le RF prod :
+
+| Mois | n | Seuillage | RF prod | Candidat réentraîné |
+|---|---|---|---|---|
+| 2026-10 | 110 | 0,500 | 0,418 | 0,418 |
+| 2026-11 | 61 | 0,492 | 0,492 | 0,492 |
+| 2026-12 | 16 | 0,125 | 0,125 | 0,062 |
+| **Cumul** | **187** | **0,465** | **0,417** | **0,412** |
+
+Δ MAE (candidat − prod) = −0,005, IC95 bootstrap [−0,032 ; +0,021] : pas de
+gain démontré (7 tranches sur 187 changent de prédiction). **Modèle conservé.**
+
+À retenir : le RF prod tient hors échantillon (0,417 vs 0,392 en validation
+de septembre ; −10 % vs seuillage). Mais son avantage vient d'octobre ; en
+novembre il ne fait pas mieux que le seuillage, et le biais devient négatif
+(sous-classement, −0,13). Novembre-décembre est trop court pour conclure ; à
+refaire en fin d'hiver. Règle désormais : à chaque discussion de calibration,
+relancer `valider_rf_nebulosite.py` et proposer le réentraînement si l'IC95
+exclut 0.
+
 ### 2026-09-30 — Décision : Random Forest adopté pour la tranche « ciel sec »
 
 Suite à l'entrée précédente (biais émergent, DE bloquée sur ses bornes),
