@@ -47,6 +47,10 @@ dependencies:
   # Python, eccodes = bibliothèque C + définitions.
   - eccodes
   - python-eccodes
+  # Épinglé : jasper 4.3.0 (conda-forge, publié 2026-12-28) ne fournit plus
+  # libjasper.so.7, que eccodes attend au chargement → OSError bloquant
+  # toute la veille (issue #65). jasper 4.2.9 est la dernière build saine.
+  - jasper<4.3
   # ECMWF IFS HRES direct depuis Open Data (cf. ecmwf_opendata.py) : cfgrib lit
   # les GRIB multi-échéances, le client ecmwf-opendata (pip) les télécharge.
   - cfgrib
